@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.DS_Store
+coverage/
+*.log
+backend/data/
+
+# backend/.env se incluye por solicitud académica y contiene valores solo locales/de demostración.
+# No agregues aquí credenciales reales de AWS o producción.

@@ -1,0 +1,74 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: medicare-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: medicare_cloud
+      POSTGRES_USER: medicare_user
+      POSTGRES_PASSWORD: medicare_dev_password
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - medicare_pgdata:/var/lib/postgresql/data
+      - ./backend/src/db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U medicare_user -d medicare_cloud"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  init:
+    build: ./backend
+    env_file:
+      - ./backend/.env
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://medicare_user:medicare_dev_password@db:5432/medicare_cloud
+    command: ["sh", "-c", "npm run db:init && npm run admin:bootstrap && npm run seed"]
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build: ./backend
+    container_name: medicare-api
+    restart: unless-stopped
+    env_file:
+      - ./backend/.env
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      DATABASE_URL: postgresql://medicare_user:medicare_dev_password@db:5432/medicare_cloud
+      FRONTEND_ORIGIN: http://localhost:5173
+    ports:
+      - "127.0.0.1:4000:4000"
+    volumes:
+      - medicare_medical_documents:/app/data/medical-documents
+    depends_on:
+      db:
+        condition: service_healthy
+      init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  web:
+    build: ./frontend
+    container_name: medicare-web
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5173:80"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  medicare_pgdata:
+  medicare_medical_documents:
+

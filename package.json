@@ -1,0 +1,19 @@
+{
+  "name": "medicare-cloud-prototype",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": ["backend", "frontend"],
+  "scripts": {
+    "dev": "concurrently -n API,WEB -c blue,green \"npm run dev --workspace backend\" \"npm run dev --workspace frontend\"",
+    "db:up": "docker compose up -d db",
+    "db:down": "docker compose stop db",
+    "db:init": "npm run db:init --workspace backend",
+    "admin:bootstrap": "npm run admin:bootstrap --workspace backend",
+    "seed": "npm run seed --workspace backend",
+    "build": "npm run build --workspace frontend"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
+
