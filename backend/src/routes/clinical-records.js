@@ -85,7 +85,7 @@ router.post("/", authenticate, authorize("doctor"), asyncHandler(async (req, res
     const saved = await client.query(
       `INSERT INTO clinical_records
          (appointment_id, patient_id, doctor_id, summary, assessment, plan, status, published_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, CASE WHEN $7 = 'published' THEN NOW() ELSE NULL END)
+       VALUES ($1, $2, $3, $4, $5, $6, $7::varchar, CASE WHEN $7::varchar = 'published' THEN NOW() ELSE NULL END)
        ON CONFLICT (appointment_id) DO UPDATE SET
          summary = EXCLUDED.summary, assessment = EXCLUDED.assessment, plan = EXCLUDED.plan,
          status = EXCLUDED.status, published_at = EXCLUDED.published_at, updated_at = NOW()
