@@ -16,6 +16,15 @@ Las consultas de datos y las acciones están restringidas también en la API, no
 
 Docker Compose es para desarrollo local. Para preparar la arquitectura AWS con ECS Fargate, RDS, S3 y CloudFront, sigue la [guía de despliegue AWS](deploy/aws/README.md), que separa los pasos obligatorios de los pendientes para operación real. El repositorio no crea recursos ni reemplaza las integraciones externas pendientes.
 
+### Estado de verificación
+
+- **Entorno local:** frontend, API y PostgreSQL se levantaron con Docker Compose; se comprobó que la API responde y se conecta a la base.
+- **Vistas y funciones locales:** se revisaron los menús de paciente, médico y administrador, además de registro e inicio de sesión, citas, triaje, videoconsulta WebRTC, notas clínicas, documentos locales, notificaciones, auditoría y MFA TOTP.
+- **AWS:** este proyecto aún no está desplegado ni conectado a recursos de una cuenta AWS. El funcionamiento local no valida RDS, S3/KMS, ECS, CloudFront, Cognito ni Amazon Chime en AWS.
+- **Integraciones clínicas:** HIS/HCE, PACS/DICOMweb y VPN requieren datos y acceso de la clínica, desarrollo del conector y pruebas conjuntas. Los respaldos AWS también deben configurarse y restaurarse desde la cuenta.
+
+Para publicar una demo, sigue la [lista priorizada de despliegue](deploy/aws/README.md). Para uso clínico real, completa también los requisitos de seguridad, recuperación e integración externa de esa guía.
+
 ## Configuración externa pendiente para el despliegue
 
 El código y Docker Compose no crean estos recursos ni pueden inventar los datos que pertenecen a AWS, al dominio o a las clínicas. Reúne y configura lo siguiente antes de considerar completo el despliegue:
