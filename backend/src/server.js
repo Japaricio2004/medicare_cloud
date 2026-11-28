@@ -17,6 +17,7 @@ import notificationRoutes from "./routes/notifications.js";
 import auditRoutes from "./routes/audit.js";
 import operationsRoutes from "./routes/operations.js";
 import documentRoutes from "./routes/documents.js";
+import clinicalRecordRoutes from "./routes/clinical-records.js";
 
 const app = express();
 const port = Number(process.env.PORT || 4000);
@@ -58,6 +59,7 @@ app.use("/api/notifications", notificationRoutes);
 app.use("/api/audit", auditRoutes);
 app.use("/api/operations", operationsRoutes);
 app.use("/api/documents", documentRoutes);
+app.use("/api/clinical-records", clinicalRecordRoutes);
 
 app.use((req, res) => {
   res.status(404).json({ message: `Ruta no encontrada: ${req.method} ${req.path}` });

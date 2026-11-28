@@ -52,6 +52,25 @@ CREATE TABLE IF NOT EXISTS appointments (
 CREATE INDEX IF NOT EXISTS idx_appointments_patient_date ON appointments(patient_id, scheduled_at);
 CREATE INDEX IF NOT EXISTS idx_appointments_doctor_date ON appointments(doctor_id, scheduled_at);
 
+CREATE TABLE IF NOT EXISTS clinical_records (
+  id BIGSERIAL PRIMARY KEY,
+  appointment_id BIGINT NOT NULL UNIQUE REFERENCES appointments(id) ON DELETE CASCADE,
+  patient_id BIGINT NOT NULL REFERENCES users(id),
+  doctor_id BIGINT NOT NULL REFERENCES users(id),
+  summary TEXT NOT NULL,
+  assessment TEXT NOT NULL DEFAULT '',
+  plan TEXT NOT NULL DEFAULT '',
+  status VARCHAR(20) NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published')),
+  published_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CHECK ((status = 'draft' AND published_at IS NULL) OR (status = 'published' AND published_at IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS idx_clinical_records_patient_published
+  ON clinical_records(patient_id, published_at DESC) WHERE status = 'published';
+CREATE INDEX IF NOT EXISTS idx_clinical_records_doctor_updated
+  ON clinical_records(doctor_id, updated_at DESC);
+
 CREATE TABLE IF NOT EXISTS triage_records (
   id BIGSERIAL PRIMARY KEY,
   appointment_id BIGINT NOT NULL UNIQUE REFERENCES appointments(id) ON DELETE CASCADE,

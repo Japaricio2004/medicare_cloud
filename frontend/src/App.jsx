@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import { api, formatDate, roleLabel } from "./lib/api.js";
 import VideoCall from "./VideoCall.jsx";
-import { NotificationCenter, AuditTrail, OperationsDashboard, MedicalDocuments, SecuritySettings } from "./PlatformModules.jsx";
+import { NotificationCenter, AuditTrail, OperationsDashboard, MedicalDocuments, SecuritySettings, ClinicalRecords } from "./PlatformModules.jsx";
 
 const navigationByRole = {
   patient: [
@@ -16,6 +16,7 @@ const navigationByRole = {
     { id: "appointments", label: "Mis citas", icon: CalendarDays },
     { id: "triage", label: "Mi orientación", icon: ClipboardList },
     { id: "consultations", label: "Mis videoconsultas", icon: Video },
+    { id: "clinical-records", label: "Mi historial", icon: FileText },
     { id: "documents", label: "Mis documentos", icon: FileText },
     { id: "security", label: "Seguridad", icon: ShieldCheck }
   ],
@@ -24,6 +25,7 @@ const navigationByRole = {
     { id: "appointments", label: "Mi agenda", icon: CalendarDays },
     { id: "triage", label: "Revisión de triajes", icon: ClipboardList },
     { id: "consultations", label: "Atención virtual", icon: Video },
+    { id: "clinical-records", label: "Notas clínicas", icon: FileText },
     { id: "documents", label: "Documentos clínicos", icon: FileText },
     { id: "security", label: "Seguridad", icon: ShieldCheck }
   ],
@@ -138,6 +140,7 @@ function App() {
           {view === "appointments" && <Appointments user={user} notify={notify} openBookingOnLoad={bookingRequested} onBookingHandled={() => setBookingRequested(false)}/>}
           {view === "triage" && <Triage user={user} notify={notify}/>}
           {view === "consultations" && <Consultations user={user} notify={notify}/>}
+          {view === "clinical-records" && user.role !== "admin" && <ClinicalRecords user={user} notify={notify}/>}
           {view === "users" && user.role === "admin" && <UserManagement notify={notify} currentUser={user}/>}
           {view === "documents" && <MedicalDocuments user={user} notify={notify}/>}
           {view === "operations" && user.role === "admin" && <OperationsDashboard notify={notify}/>}
@@ -600,7 +603,7 @@ function Appointments({ user, notify, openBookingOnLoad, onBookingHandled }) {
     <div className="page-title-row"><div><div className="page-kicker">GESTIÓN DE ATENCIONES</div><h1>{user.role === "patient" ? "Mis citas" : user.role === "doctor" ? "Agenda médica" : "Gestión de citas"}</h1><p>{user.role === "patient" ? "Revisa tus citas programadas y el historial de atención." : user.role === "doctor" ? "Consulta los pacientes asignados y actualiza su atención." : "Supervisa todas las citas y su estado en la clínica."}</p></div>{user.role === "patient" && <button className="primary-button" onClick={() => setShowBooking(true)}><Plus size={17}/> Reservar cita</button>}</div>
     <section className="panel table-panel">
       <div className="panel-heading table-heading"><div><h2>{user.role === "patient" ? "Mis citas" : user.role === "doctor" ? "Pacientes de mi agenda" : "Todas las citas"}</h2><p>{appointments.length} {user.role === "patient" ? "citas tuyas" : user.role === "doctor" ? "citas asignadas" : "citas en la clínica"}</p></div><div className="table-tools"><div className="search-box"><Search size={15}/><input placeholder="Buscar cita..." onChange={e => setSearchTerm(e.target.value)}/></div><select className="filter-select" value={filter === "search" ? "all" : filter} onChange={e => setFilter(e.target.value)}><option value="all">Todos los estados</option><option value="scheduled">Programadas</option><option value="confirmed">Confirmadas</option><option value="in_progress">En consulta</option><option value="completed">Completadas</option><option value="cancelled">Canceladas</option></select></div></div>
-      {loading ? <div className="empty-state">Cargando agenda...</div> : visible.length ? <div className="table-scroll"><table><thead><tr><th>FECHA Y HORA</th>{user.role !== "patient" && <th>PACIENTE</th>}{user.role !== "doctor" && <th>PROFESIONAL</th>}<th>MOTIVO</th><th>ESTADO</th><th>ACCIÓN</th></tr></thead><tbody>{visible.map(a => <tr key={a.id}><td><strong>{formatDate(a.scheduled_at, false)}</strong><small>{new Date(a.scheduled_at).toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit" })}</small></td>{user.role !== "patient" && <td><div className="person-cell"><div className="avatar avatar-tiny">{initials(a.patient_name)}</div><span>{a.patient_name}{a.patient_document_number && <small>DNI: {a.patient_document_number}</small>}</span></div></td>}{user.role !== "doctor" && <td>{a.doctor_name}</td>}<td className="reason-cell">{a.reason}</td><td><StatusBadge status={a.status}/></td>{user.role !== "patient" ? <td><select className="row-action" value={a.status} onChange={e => updateStatus(a.id, e.target.value)} disabled={["completed", "cancelled"].includes(a.status)}><option value="scheduled">Programada</option><option value="confirmed">Confirmada</option>{a.status === "in_progress" && <option value="in_progress" disabled>En consulta</option>}<option value="completed">Completada</option><option value="cancelled">Cancelar</option></select></td> : <td>{["scheduled", "confirmed"].includes(a.status) ? <button className="row-action cancel-appointment-button" onClick={() => { if (window.confirm("¿Quieres cancelar esta cita?")) updateStatus(a.id, "cancelled"); }}>Cancelar</button> : <span className="muted-cell">—</span>}</td>}</tr>)}</tbody></table></div> : <div className="empty-state"><CalendarDays size={25}/><strong>No hay citas para mostrar</strong><span>Prueba con otro filtro o reserva una cita.</span></div>}
+      {loading ? <div className="empty-state">Cargando agenda...</div> : visible.length ? <div className="table-scroll"><table><thead><tr><th>FECHA Y HORA</th>{user.role !== "patient" && <th>PACIENTE</th>}{user.role !== "doctor" && <th>PROFESIONAL</th>}<th>MOTIVO</th><th>ESTADO</th><th>ACCIÓN</th></tr></thead><tbody>{visible.map(a => <tr key={a.id}><td><strong>{formatDate(a.scheduled_at, false)}</strong><small>{new Date(a.scheduled_at).toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit" })}</small></td>{user.role !== "patient" && <td><div className="person-cell"><div className="avatar avatar-tiny">{initials(a.patient_name)}</div><span>{a.patient_name}{a.patient_document_number && <small>DNI: {a.patient_document_number}</small>}</span></div></td>}{user.role !== "doctor" && <td>{a.doctor_name}</td>}<td className="reason-cell">{a.reason}</td><td><StatusBadge status={a.status}/></td>{user.role !== "patient" ? <td>{a.status === "scheduled" || a.status === "confirmed" ? <select className="row-action" defaultValue="" aria-label={`Actualizar estado de cita ${a.id}`} onChange={e => { const nextStatus = e.target.value; e.target.value = ""; if (nextStatus) updateStatus(a.id, nextStatus); }}><option value="" disabled>Actualizar</option>{a.status === "scheduled" && <option value="confirmed">Confirmar</option>}{a.status === "confirmed" && <option value="completed">Completar</option>}<option value="cancelled">Cancelar</option></select> : <span className="muted-cell">—</span>}</td> : <td>{["scheduled", "confirmed"].includes(a.status) ? <button className="row-action cancel-appointment-button" onClick={() => { if (window.confirm("¿Quieres cancelar esta cita?")) updateStatus(a.id, "cancelled"); }}>Cancelar</button> : <span className="muted-cell">—</span>}</td>}</tr>)}</tbody></table></div> : <div className="empty-state"><CalendarDays size={25}/><strong>No hay citas para mostrar</strong><span>Prueba con otro filtro o reserva una cita.</span></div>}
     </section>
     <div className="table-footnote"><ShieldCheck size={14}/> Tus citas se muestran según los permisos de tu cuenta.</div>
     {showBooking && <BookingModal notify={notify} onClose={() => setShowBooking(false)} onBooked={async () => { setShowBooking(false); await load(); }}/>}
@@ -645,8 +648,8 @@ function BookingModal({ notify, onClose, onBooked }) {
       <section className="booking-panel">
       <form className="booking-form" onSubmit={createAppointment}>
         <div className="field"><label>Profesional médico</label><select required value={form.doctorId} onChange={e => setForm({ ...form, doctorId: e.target.value })}>{doctors.map(d => <option value={d.id} key={d.id}>{d.name} · {d.specialty || "Medicina general"}</option>)}</select></div>
-        <div className="field"><label>Fecha</label><input type="date" min={new Date().toISOString().slice(0,10)} required value={form.date} onChange={e => setForm({ ...form, date: e.target.value })}/></div>
-        <div className="field"><label>Hora</label><input type="time" required value={form.time} onChange={e => setForm({ ...form, time: e.target.value })}/></div>
+        <div className="field"><label>Fecha</label><input type="date" min={new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0,10)} required value={form.date} onChange={e => setForm({ ...form, date: e.target.value })}/></div>
+        <div className="field"><label>Hora</label><input type="time" step="1800" required value={form.time} onChange={e => setForm({ ...form, time: e.target.value })}/></div>
         <div className="field field-wide"><label>Motivo de la cita</label><input required minLength={5} maxLength={500} placeholder="Describe brevemente el motivo de tu consulta" value={form.reason} onChange={e => setForm({ ...form, reason: e.target.value })}/></div>
         <div className="form-actions"><button type="button" className="secondary-button" onClick={onClose}>Cancelar</button><button className="primary-button" disabled={saving || !doctors.length}>{saving ? "Guardando..." : "Confirmar solicitud"} <ArrowUpRight size={16}/></button></div>
       </form>
@@ -666,10 +669,11 @@ function Triage({ user, notify }) {
   async function load() {
     try {
       const [a, t] = await Promise.all([api("/api/appointments"), api("/api/triage")]);
-      setAppointments(a.filter(x => x.status !== "cancelled"));
+      const eligibleAppointments = a.filter(x => ["scheduled", "confirmed"].includes(x.status) && new Date(x.scheduled_at).getTime() > Date.now());
+      setAppointments(eligibleAppointments);
       setRecords(t);
-      const withoutTriage = a.find(x => x.status !== "cancelled" && !x.triage_priority);
-      if (withoutTriage) setSelected(String(withoutTriage.id));
+      const nextAppointment = eligibleAppointments.find(x => !x.triage_priority) || eligibleAppointments[0];
+      setSelected(current => eligibleAppointments.some(x => String(x.id) === current) ? current : String(nextAppointment?.id || ""));
     } catch (e) { notify(e.message, "error"); }
   }
   useEffect(() => { load(); }, []);

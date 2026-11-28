@@ -54,7 +54,7 @@ router.post("/", authenticate, authorize("patient"), asyncHandler(async (req, re
   const schema = z.object({
     doctorId: z.coerce.number().int().positive(),
     scheduledAt: z.string().datetime({ offset: true }),
-    reason: z.string().min(5).max(500)
+    reason: z.string().trim().min(5).max(500)
   });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ message: "Completa correctamente los datos de la cita." });
@@ -62,34 +62,71 @@ router.post("/", authenticate, authorize("patient"), asyncHandler(async (req, re
   const { doctorId, scheduledAt, reason } = parsed.data;
   const date = new Date(scheduledAt);
   if (date <= new Date()) return res.status(400).json({ message: "Selecciona una fecha futura." });
-
-  const doctor = await pool.query("SELECT id FROM users WHERE id = $1 AND role = 'doctor' AND is_active = TRUE", [doctorId]);
-  if (!doctor.rows[0]) return res.status(404).json({ message: "El médico seleccionado no existe." });
-
-  const conflict = await pool.query(
-    `SELECT id FROM appointments
-     WHERE doctor_id = $1 AND status <> 'cancelled'
-       AND scheduled_at BETWEEN $2::timestamptz - INTERVAL '29 minutes'
-                            AND $2::timestamptz + INTERVAL '29 minutes'`,
-    [doctorId, date]
-  );
-  if (conflict.rows.length) {
-    return res.status(409).json({ message: "Ese horario está ocupado. Selecciona otra hora." });
+  if (date.getUTCMinutes() % 30 !== 0 || date.getUTCSeconds() !== 0 || date.getUTCMilliseconds() !== 0) {
+    return res.status(400).json({ message: "Selecciona un horario en intervalos de 30 minutos." });
   }
 
-  const patientId = req.user.role === "admin" ? Number(req.body.patientId || req.user.id) : req.user.id;
-  const result = await pool.query(
-    `INSERT INTO appointments (patient_id, doctor_id, scheduled_at, reason)
-     VALUES ($1, $2, $3, $4)
-     RETURNING id, patient_id, doctor_id, scheduled_at, reason, status`,
-    [patientId, doctorId, date, reason]
-  );
-  await pool.query(
-    "INSERT INTO audit_logs (user_id, action, entity, entity_id) VALUES ($1, 'appointment.created', 'appointment', $2)",
-    [req.user.id, result.rows[0].id]
-  );
-  await createNotification(pool, { recipientId: doctorId, actorId: req.user.id, type: "appointment.created", title: "Nueva solicitud de cita", body: `${req.user.name} solicitó una cita: ${reason}`, entity: "appointment", entityId: result.rows[0].id });
-  res.status(201).json(result.rows[0]);
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const lockKeys = [`appointment:doctor:${doctorId}`, `appointment:patient:${req.user.id}`].sort();
+    for (const key of lockKeys) {
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [key]);
+    }
+    const doctor = await client.query("SELECT id FROM users WHERE id = $1 AND role = 'doctor' AND is_active = TRUE", [doctorId]);
+    if (!doctor.rows[0]) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ message: "El médico seleccionado no existe." });
+    }
+    if (date <= new Date()) {
+      await client.query("ROLLBACK");
+      return res.status(400).json({ message: "Selecciona una fecha futura." });
+    }
+
+    const doctorConflict = await client.query(
+      `SELECT id FROM appointments
+       WHERE doctor_id = $1 AND status <> 'cancelled'
+         AND scheduled_at > $2::timestamptz - INTERVAL '30 minutes'
+         AND scheduled_at < $2::timestamptz + INTERVAL '30 minutes'
+       LIMIT 1`,
+      [doctorId, date]
+    );
+    if (doctorConflict.rows.length) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({ message: "Ese horario ya no está disponible para el profesional. Selecciona otra hora." });
+    }
+    const patientConflict = await client.query(
+      `SELECT id FROM appointments
+       WHERE patient_id = $1 AND status <> 'cancelled'
+         AND scheduled_at > $2::timestamptz - INTERVAL '30 minutes'
+         AND scheduled_at < $2::timestamptz + INTERVAL '30 minutes'
+       LIMIT 1`,
+      [req.user.id, date]
+    );
+    if (patientConflict.rows.length) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({ message: "Ya tienes otra cita en ese horario. Elige una hora distinta." });
+    }
+
+    const result = await client.query(
+      `INSERT INTO appointments (patient_id, doctor_id, scheduled_at, reason)
+       VALUES ($1, $2, $3, $4)
+       RETURNING id, patient_id, doctor_id, scheduled_at, reason, status`,
+      [req.user.id, doctorId, date, reason]
+    );
+    await client.query(
+      "INSERT INTO audit_logs (user_id, action, entity, entity_id) VALUES ($1, 'appointment.created', 'appointment', $2)",
+      [req.user.id, result.rows[0].id]
+    );
+    await createNotification(client, { recipientId: doctorId, actorId: req.user.id, type: "appointment.created", title: "Nueva solicitud de cita", body: `${req.user.name} solicitó una cita: ${reason}`, entity: "appointment", entityId: result.rows[0].id });
+    await client.query("COMMIT");
+    res.status(201).json({ ...result.rows[0], id: Number(result.rows[0].id), patient_id: Number(result.rows[0].patient_id), doctor_id: Number(result.rows[0].doctor_id) });
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
 }));
 
 router.patch("/:id/status", authenticate, authorize("patient", "doctor", "admin"), asyncHandler(async (req, res) => {

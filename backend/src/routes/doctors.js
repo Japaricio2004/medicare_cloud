@@ -7,7 +7,7 @@ const router = Router();
 
 router.get("/", authenticate, asyncHandler(async (_req, res) => {
   const result = await pool.query(
-    `SELECT u.id, u.name, u.email, dp.specialty
+    `SELECT u.id, u.name, dp.specialty
      FROM users u
      LEFT JOIN doctor_profiles dp ON dp.user_id = u.id
      WHERE u.role = 'doctor' AND u.is_active = TRUE

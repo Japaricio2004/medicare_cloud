@@ -19,6 +19,9 @@ const auditLabels = {
   "triage.submitted": "Orientación enviada",
   "triage.reviewed": "Orientación revisada",
   "triage.list_access": "Consulta de triajes",
+  "clinical_record.draft_saved": "Borrador de atención guardado",
+  "clinical_record.published": "Resumen de atención compartido",
+  "clinical_record.list_access": "Consulta del historial de atención",
   "consultation.started": "Videoconsulta iniciada",
   "consultation.completed": "Videoconsulta finalizada",
   "consultation.list_access": "Consulta de videoconsultas",
@@ -40,7 +43,7 @@ const auditLabels = {
 };
 
 const serviceLabels = {
-  configured: "Disponible",
+  configured: "Configurado",
   needs_setup: "Pendiente",
   not_connected: "Pendiente",
   ok: "Disponible",
@@ -62,6 +65,7 @@ const auditEntityLabels = {
   consultation: "Videoconsulta",
   user: "Usuario",
   medical_document: "Documento clínico",
+  clinical_record: "Resumen de atención",
   operations: "Operaciones",
   audit: "Actividad"
 };
@@ -112,7 +116,7 @@ export function NotificationCenter({ onNavigate }) {
       setItems(current => current.map(entry => entry.id === item.id ? { ...entry, read_at: new Date().toISOString() } : entry));
       setUnreadCount(count => Math.max(0, count - 1));
     }
-    const view = ({ appointment: "appointments", triage: "triage", consultation: "consultations", medical_document: "documents" })[item.entity];
+    const view = ({ appointment: "appointments", triage: "triage", consultation: "consultations", medical_document: "documents", clinical_record: "clinical-records" })[item.entity];
     setOpen(false);
     if (view) onNavigate(view);
   }
@@ -301,6 +305,84 @@ export function MedicalDocuments({ user, notify }) {
       {loading ? <div className="empty-state">Cargando documentos…</div> : error && !documents.length ? <div className="empty-state"><FileText size={24}/><strong>No se pudieron cargar los documentos</strong><span>{error}</span></div> : documents.length ? <div className="document-list">{documents.map(document => <article className="document-row" key={document.id}><span className="document-file-icon"><FileText size={19}/></span><div className="document-row-copy"><strong>{document.original_name}</strong><small>{user.role !== "patient" ? `${document.owner_name} · ` : ""}{documentCategories.find(([value]) => value === document.category)?.[1] || "Documento"} · {formatBytes(document.size_bytes)} · {formatDate(document.created_at, false)}</small><small>Subido por {document.uploader_name}</small></div><button className="secondary-button" onClick={() => download(document)}><Download size={15}/> Descargar</button></article>)}</div> : <div className="empty-state"><FileText size={24}/><strong>Aún no hay documentos</strong><span>Los documentos de atención aparecerán aquí cuando estén disponibles.</span></div>}
     </section>
 
+  </div>;
+}
+
+export function ClinicalRecords({ user, notify }) {
+  const isDoctor = user.role === "doctor";
+  const [records, setRecords] = useState([]);
+  const [selected, setSelected] = useState(null);
+  const [form, setForm] = useState({ summary: "", assessment: "", plan: "" });
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  async function load() {
+    setLoading(true);
+    try { setRecords(await api("/api/clinical-records")); setError(""); }
+    catch (e) { setError(e.message || "No se pudo cargar el historial."); }
+    finally { setLoading(false); }
+  }
+  useEffect(() => { load(); }, []);
+
+  function openRecord(record) {
+    setSelected(record);
+    setForm({ summary: record.summary || "", assessment: record.assessment || "", plan: record.plan || "" });
+  }
+
+  async function save(event, publish = false) {
+    event?.preventDefault();
+    if (!selected || !isDoctor) return;
+    setSaving(true);
+    setError("");
+    try {
+      await api("/api/clinical-records", {
+        method: "POST",
+        body: JSON.stringify({ appointmentId: selected.appointment_id, ...form, publish })
+      });
+      notify(publish ? "El resumen fue compartido con el paciente." : "El borrador quedó guardado.");
+      setSelected(null);
+      await load();
+    } catch (e) { setError(e.message || "No se pudo guardar el resumen."); }
+    finally { setSaving(false); }
+  }
+
+  return <div className="page-content platform-page clinical-records-page">
+    <div className="page-title-row">
+      <div><div className="page-kicker">{isDoctor ? "SEGUIMIENTO DE ATENCIONES" : "TU INFORMACIÓN DE SALUD"}</div><h1>{isDoctor ? "Notas clínicas" : "Mi historial de atención"}</h1><p>{isDoctor ? "Registra el resumen de una atención finalizada y compártelo con el paciente." : "Consulta los resúmenes que tu profesional compartió contigo."}</p></div>
+      <button className="secondary-button" onClick={load} disabled={loading}><RefreshCw size={15}/> Actualizar</button>
+    </div>
+
+    {error && !selected && <div className="module-error">{error}</div>}
+    {!isDoctor ? <section className="clinical-record-list" aria-label="Historial de atención">
+      {loading ? <div className="panel empty-state">Cargando historial…</div> : records.length ? records.map(record => <article className="panel clinical-record-card" key={record.id}>
+        <div className="clinical-record-card-head"><span className="clinical-record-icon"><FileText size={19}/></span><div><strong>{record.doctor_name}</strong><small>{record.specialty || "Profesional médico"} · {formatDate(record.scheduled_at)}</small></div><span className="clinical-record-shared"><Check size={14}/> Compartido</span></div>
+        <div className="clinical-note-section"><h2>Resumen de la atención</h2><p>{record.summary}</p></div>
+        {record.assessment && <div className="clinical-note-section"><h3>Evaluación del profesional</h3><p>{record.assessment}</p></div>}
+        {record.plan && <div className="clinical-note-section"><h3>Plan de seguimiento</h3><p>{record.plan}</p></div>}
+      </article>) : <div className="panel empty-state"><FileText size={25}/><strong>Aún no tienes resúmenes compartidos</strong><span>Cuando el profesional comparta el resumen de una atención, aparecerá aquí.</span></div>}
+    </section> : <>
+      <section className="panel table-panel platform-panel clinical-record-list">
+        <div className="panel-heading"><div><h2>Atenciones finalizadas</h2><p>{records.length} {records.length === 1 ? "atención" : "atenciones"} asignadas a tu agenda</p></div></div>
+        {loading ? <div className="empty-state">Cargando atenciones…</div> : records.length ? <div className="clinical-encounter-list">{records.map(record => <article className="clinical-encounter-row" key={record.appointment_id}>
+          <span className="clinical-record-icon"><FileText size={18}/></span><div className="clinical-encounter-copy"><strong>{record.patient_name}</strong><span>{formatDate(record.scheduled_at)} · {record.reason}</span></div>
+          <span className={`clinical-record-state ${record.record_status === "published" ? "published" : record.record_status === "draft" ? "draft" : "empty"}`}>{record.record_status === "published" ? "Compartido" : record.record_status === "draft" ? "Borrador" : "Sin resumen"}</span>
+          <button className="secondary-button" onClick={() => openRecord(record)}>{record.record_status === "published" ? "Ver resumen" : record.record_status === "draft" ? "Continuar" : "Registrar resumen"}</button>
+        </article>)}</div> : <div className="empty-state"><FileText size={25}/><strong>No hay atenciones finalizadas</strong><span>Las atenciones completadas aparecerán aquí para que registres su resumen.</span></div>}
+      </section>
+
+      {selected && <section className="panel clinical-note-editor">
+        <div className="panel-heading"><div><span className="section-eyebrow">{selected.patient_name} · {formatDate(selected.scheduled_at)}</span><h2>{selected.record_status === "published" ? "Resumen compartido" : "Resumen de atención"}</h2><p>{selected.record_status === "published" ? "Este resumen ya fue compartido y está cerrado." : "El resumen se compartirá con el paciente cuando lo publiques."}</p></div><button type="button" className="icon-button" aria-label="Cerrar" onClick={() => { setSelected(null); setError(""); }}><X size={18}/></button></div>
+        <form onSubmit={event => save(event, false)}>
+          <div className="field"><label htmlFor="clinical-summary">Resumen de la atención</label><textarea id="clinical-summary" rows="4" maxLength={5000} minLength={3} required disabled={selected.record_status === "published"} value={form.summary} onChange={event => setForm(current => ({ ...current, summary: event.target.value }))}/></div>
+          <div className="field"><label htmlFor="clinical-assessment">Evaluación del profesional</label><textarea id="clinical-assessment" rows="3" maxLength={5000} disabled={selected.record_status === "published"} value={form.assessment} onChange={event => setForm(current => ({ ...current, assessment: event.target.value }))}/></div>
+          <div className="field"><label htmlFor="clinical-plan">Plan de seguimiento</label><textarea id="clinical-plan" rows="3" maxLength={5000} disabled={selected.record_status === "published"} value={form.plan} onChange={event => setForm(current => ({ ...current, plan: event.target.value }))}/></div>
+          {error && <div className="module-error">{error}</div>}
+          <div className="clinical-note-actions"><button type="button" className="secondary-button" onClick={() => setSelected(null)}>Cerrar</button>{selected.record_status !== "published" && <><button type="submit" className="secondary-button" disabled={saving}>{saving ? "Guardando…" : "Guardar borrador"}</button><button type="button" className="primary-button" disabled={saving || form.summary.trim().length < 3} onClick={event => save(event, true)}>{saving ? "Guardando…" : "Guardar y compartir"}</button></>}</div>
+        </form>
+      </section>}
+    </>}
+    <div className="platform-note"><ShieldCheck size={17}/><span>Solo el profesional asignado puede redactar el resumen. El paciente lo verá después de que se comparta.</span></div>
   </div>;
 }
 

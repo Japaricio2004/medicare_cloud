@@ -6,8 +6,8 @@ Aplicación de telemedicina con React, Express y PostgreSQL. El frontend se sirv
 
 | Perfil | Funciones |
 | --- | --- |
-| Paciente | Crear cuenta con DNI, revisar y reservar citas, cancelar citas futuras, enviar y revisar triajes, entrar a su videoconsulta, consultar sus documentos y configurar MFA. |
-| Profesional médico | Revisar su agenda y los pacientes asignados, consultar DNI y triajes, actualizar citas, iniciar/finalizar videoconsultas, cargar documentos a expedientes autorizados y configurar MFA. |
+| Paciente | Crear cuenta con DNI, revisar y reservar citas, cancelar citas futuras, enviar y revisar triajes, entrar a su videoconsulta, consultar documentos y resúmenes de atención compartidos, y configurar MFA. |
+| Profesional médico | Revisar su agenda y los pacientes asignados, consultar DNI y triajes, actualizar citas, iniciar/finalizar videoconsultas, registrar y compartir el resumen de atenciones finalizadas, cargar documentos autorizados y configurar MFA. |
 | Administrador | Ver indicadores, citas, triajes y sesiones; crear/editar/suspender cuentas de pacientes y profesionales; revisar auditoría y estado de servicios, gestionar documentos y configurar MFA. No puede entrar a una llamada clínica. |
 
 Las consultas de datos y las acciones están restringidas también en la API, no solo en la interfaz.
@@ -15,6 +15,30 @@ Las consultas de datos y las acciones están restringidas también en la API, no
 ## Despliegue en AWS
 
 Docker Compose es para desarrollo local. Para preparar la arquitectura AWS con ECS Fargate, RDS, S3 y CloudFront, sigue la [guía de despliegue AWS](deploy/aws/README.md), que separa los pasos obligatorios de los pendientes para operación real. El repositorio no crea recursos ni reemplaza las integraciones externas pendientes.
+
+## Configuración externa pendiente para el despliegue
+
+El código y Docker Compose no crean estos recursos ni pueden inventar los datos que pertenecen a AWS, al dominio o a las clínicas. Reúne y configura lo siguiente antes de considerar completo el despliegue:
+
+| Parte | Dato o recurso que falta | Quién lo proporciona o configura |
+| --- | --- | --- |
+| Cuenta AWS | Cuenta y región elegidas, presupuesto y alertas de gasto. | Administración de la cuenta AWS. |
+| Red de AWS | VPC, CIDR, subredes privadas y públicas, grupos de seguridad y salida de red para ECS. | Equipo que administra AWS. |
+| Base de datos | RDS PostgreSQL, endpoint, base, usuario y contraseña; TLS y acceso privado desde ECS. La contraseña y `DATABASE_URL` van en Secrets Manager. | Equipo que administra AWS. |
+| Aplicación | Repositorio ECR, roles de ejecución y de tarea, servicio ECS Fargate, ALB y health check. | Equipo que administra AWS. |
+| Archivos | Buckets S3 separados para frontend y documentos, región, clave KMS, bloqueo público, CORS e IAM. | Equipo que administra AWS. |
+| Dominio y HTTPS | Dominio, certificado, distribución CloudFront, DNS, origen `/api/*` hacia el ALB y `FRONTEND_ORIGIN` exacto. | Administrador del dominio y equipo AWS. |
+| Videoconsulta | Para Chime: regiones compatibles y permisos IAM. Para WebRTC en redes restrictivas: servidor TURN, dirección y secreto compartido. | Equipo AWS o proveedor de TURN. |
+| HIS/HCE de cada clínica | URL del entorno de pruebas y de producción, estándar y versión (por ejemplo, FHIR o HL7), autenticación, lista de IP permitidas, mapeo de campos, datos sintéticos de prueba y contacto técnico. Además del acceso, falta desarrollar y validar el conector. | TI del proveedor o de la clínica. |
+| PACS de cada clínica | Endpoint PACS/DICOMweb, servicios habilitados (QIDO-RS, WADO-RS o STOW-RS), autenticación, permisos de red y estudio de prueba no real. La carga de un DICOM en MediCare Cloud no conecta por sí sola con el PACS. | TI de la clínica o del proveedor PACS. |
+| VPN entre AWS y clínica | IP pública del gateway de la clínica, CIDR local y de VPC, rutas, parámetros IPSec/IKE, reglas de firewall, método de enrutamiento y ventana de pruebas. Intercambiar la clave compartida por un canal seguro; nunca subirla a GitHub. | Administradores de red de ambos lados. |
+| Operación y recuperación | Retención de logs y alarmas CloudWatch, CloudTrail, GuardDuty, WAF si corresponde, plan AWS Backup y una restauración comprobada. | Equipo que administra AWS. |
+| Uso de datos clínicos | Aprobación de la clínica, responsables de atención y privacidad, finalidad, permisos, retención y revisión de seguridad antes de cargar datos reales. | Organización clínica y responsables designados. |
+
+Para obtener los valores: la consola de RDS muestra el endpoint de PostgreSQL; ECS y el ALB muestran el estado y el DNS del servicio; S3 y KMS muestran los nombres e identificadores de los recursos; CloudFront proporciona un dominio HTTPS inicial. Las URL, credenciales y especificaciones de HIS/HCE, PACS y VPN las entrega cada clínica o su proveedor. Los detalles paso a paso están en [deploy/aws/README.md](deploy/aws/README.md).
+
+Antes de desplegar, guarda los secretos de producción en Secrets Manager, ejecuta la migración de base de datos, crea una cuenta administradora propia y mantén `SEED_SAMPLE_ACCOUNTS=false`. Prueba con datos ficticios. HIS/HCE, PACS y VPN requieren acceso real al entorno de la clínica, desarrollo del conector y pruebas conjuntas; no están activos por aparecer en el diagrama.
+
 ## Arranque con Docker Compose
 
 1. Este repositorio incluye backend/.env con configuración académica/local. Si no está presente, copia backend/.env.example a backend/.env; nunca uses esos valores en AWS.
@@ -63,13 +87,14 @@ Vite abre en <http://localhost:5173> y la API en <http://localhost:4000>. No eje
 
 1. El paciente se registra con nombre, DNI de ocho dígitos, correo y contraseña, e inicia sesión. No se solicita teléfono en este formulario.
 2. El administrador crea una cuenta profesional.
-3. Desde **Mis citas**, el paciente pulsa **Reservar cita**; el formulario se abre en un modal, sin añadir una opción al sidebar.
+3. Desde **Mis citas**, el paciente pulsa **Reservar cita**; el formulario se abre en un modal, sin añadir una opción al sidebar. La reserva usa intervalos de 30 minutos y rechaza cruces de horario del médico o del paciente, incluso si llegan solicitudes simultáneas.
 4. El paciente completa su orientación de triaje para la cita.
 5. El médico revisa su agenda y el triaje, y confirma la cita.
 6. El médico inicia la sala desde **Atención virtual**.
 7. El paciente entra desde **Mis videoconsultas** en otro navegador o dispositivo.
 8. Ambos conceden permisos de cámara y micrófono. Pueden silenciar o apagar su propia cámara.
 9. El médico finaliza la consulta. La sala deja de aceptar señalización y la cita cambia de estado.
+10. El médico puede registrar un resumen, una evaluación y un plan de seguimiento en **Notas clínicas**. Al compartirlo, el paciente lo ve en **Mi historial**; los borradores solo son visibles para el médico asignado.
 
 La sala transmite audio y video por WebRTC; no graba la conversación. La API solo permite intercambiar señales a los dos participantes de la cita.
 
@@ -116,6 +141,7 @@ En ECS, asigna al **task role** de la API permisos mínimos `chime:CreateMeeting
 | --- | --- |
 | Frontend React | Preparado para compilar a `frontend/dist` y alojarlo en S3/CloudFront. |
 | API Express y citas/triaje | Contenedor listo para ECS Fargate; valida roles y accede a PostgreSQL por `DATABASE_URL`. |
+| Historial de atención | El médico registra notas asociadas a una cita completada y decide cuándo compartirlas con el paciente. No sustituye una HCE/HIS longitudinal ni sincroniza datos externos. |
 | PostgreSQL | Funciona localmente con Docker; `DATABASE_SSL` permite preparar conexión TLS a RDS. Multi-AZ se configura en AWS. |
 | Amazon Chime SDK | Integración disponible con `VIDEO_PROVIDER=chime`; requiere región e IAM role del servicio. |
 | MFA | MFA TOTP funcional por cuenta en el login propio; Cognito MFA aún no integrado. |
@@ -152,4 +178,4 @@ Por solicitud académica, backend/.env se incluye en el repositorio con valores 
 - Prueba con dos cuentas y dos navegadores todos los pasos del flujo anterior, incluida la conexión real de audio/video y el cierre.
 - Repite la prueba con dispositivos en redes diferentes después de configurar TURN.
 
-El triaje es orientativo, no diagnostica ni reemplaza una evaluación clínica. La plataforma no implementa la historia clínica longitudinal, emisión de recetas integradas, interoperabilidad HIS/HCE, conexión PACS/VPN, AWS Backup ni Cognito. Los documentos y DICOM solo se almacenan si se configura S3. Antes de uso asistencial real se requieren revisión clínica, privacidad, seguridad, normativa y validación del despliegue.
+El triaje es orientativo, no diagnostica ni reemplaza una evaluación clínica. El historial de atención permite notas por cita, pero no sustituye una HCE/HIS longitudinal ni se integra con ella. Tampoco se implementan recetas integradas, interoperabilidad HIS/HCE, conexión PACS/VPN ni AWS Backup; Cognito no está integrado. Los documentos y DICOM se guardan localmente en Docker o en S3 al configurar AWS. Antes de uso asistencial real se requieren revisión clínica, privacidad, seguridad, normativa y validación del despliegue.

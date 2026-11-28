@@ -1233,6 +1233,43 @@ body { font-size: 16px; line-height: 1.6; }
 .login-audience-tab:focus-visible { outline: 3px solid #43a9a444; outline-offset: 2px; }
 .login-audience-tab svg { flex: 0 0 auto; }
 .login-field-hint { display: block; margin: -3px 1px 2px; color: #788f95; font-size: 11px !important; line-height: 1.45; }
+.clinical-record-list { display: grid; gap: 14px; }
+.clinical-record-card { padding: 22px; }
+.clinical-record-card-head { display: flex; align-items: center; gap: 12px; padding-bottom: 16px; border-bottom: 1px solid #edf2f2; }
+.clinical-record-icon { display: grid; place-items: center; width: 42px; height: 42px; flex: 0 0 auto; border-radius: 13px; color: #267e7d; background: #eaf5f2; }
+.clinical-record-card-head > div { min-width: 0; flex: 1; }
+.clinical-record-card-head strong, .clinical-record-card-head small { display: block; }
+.clinical-record-card-head strong { color: #294f58; }
+.clinical-record-card-head small { margin-top: 4px; color: #789096; }
+.clinical-record-shared { display: inline-flex; align-items: center; gap: 5px; padding: 6px 9px; border-radius: 99px; color: #25836c; background: #e9f6ef; font-size: 12px !important; font-weight: 700; }
+.clinical-note-section { padding-top: 14px; }
+.clinical-note-section h2, .clinical-note-section h3 { margin: 0 0 6px; color: #315963; font-size: 15px !important; }
+.clinical-note-section p { margin: 0; color: #5f747b; line-height: 1.65; white-space: pre-wrap; }
+.clinical-encounter-list { display: grid; }
+.clinical-encounter-row { display: flex; align-items: center; gap: 12px; padding: 13px 0; border-top: 1px solid #edf1f2; }
+.clinical-encounter-copy { min-width: 0; flex: 1; }
+.clinical-encounter-copy strong, .clinical-encounter-copy span { display: block; }
+.clinical-encounter-copy strong { color: #34565e; }
+.clinical-encounter-copy span { margin-top: 4px; overflow: hidden; color: #7b9095; text-overflow: ellipsis; white-space: nowrap; }
+.clinical-record-state { padding: 5px 9px; border-radius: 99px; font-size: 12px !important; font-weight: 700; white-space: nowrap; }
+.clinical-record-state.published { color: #25836c; background: #e9f6ef; }
+.clinical-record-state.draft { color: #9a7939; background: #fff6df; }
+.clinical-record-state.empty { color: #75878b; background: #f0f4f4; }
+.clinical-note-editor { margin-top: 15px; padding: 22px; }
+.clinical-note-editor form { display: grid; gap: 13px; }
+.clinical-note-editor textarea { width: 100%; min-height: 88px; resize: vertical; }
+.clinical-note-editor textarea:disabled { color: #5f747b; background: #f7f9f9; }
+.clinical-note-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 9px; padding-top: 5px; }
+.clinical-records-page > .platform-note { margin-top: 15px; }
+@media (max-width: 760px) {
+  .clinical-encounter-row { align-items: flex-start; flex-wrap: wrap; }
+  .clinical-encounter-copy { flex-basis: calc(100% - 60px); }
+  .clinical-record-state { margin-left: 54px; }
+  .clinical-record-card-head { flex-wrap: wrap; }
+  .clinical-record-shared { margin-left: 54px; }
+  .clinical-note-actions { align-items: stretch; flex-direction: column; }
+  .clinical-note-actions button { width: 100%; }
+}
 @media (max-width: 460px) {
   .login-audience-switch { grid-template-columns: 1fr; }
   .login-audience-tab { min-height: 38px; }

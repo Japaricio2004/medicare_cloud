@@ -55,10 +55,12 @@ router.post("/", authenticate, authorize("patient"), asyncHandler(async (req, re
 
   const { appointmentId, answers } = parsed.data;
   const appointment = await pool.query(
-    "SELECT id, doctor_id FROM appointments WHERE id = $1 AND patient_id = $2",
+    `SELECT id, doctor_id FROM appointments
+     WHERE id = $1 AND patient_id = $2
+       AND status IN ('scheduled', 'confirmed') AND scheduled_at > NOW()`,
     [appointmentId, req.user.id]
   );
-  if (!appointment.rows[0]) return res.status(404).json({ message: "No se encontró la cita seleccionada." });
+  if (!appointment.rows[0]) return res.status(404).json({ message: "El triaje solo se puede asociar a una cita futura activa de tu cuenta." });
 
   let priority = "routine";
   let summary = "Orientación inicial registrada. Espera la evaluación del profesional.";
